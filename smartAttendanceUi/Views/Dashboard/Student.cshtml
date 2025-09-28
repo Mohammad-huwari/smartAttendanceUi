@@ -1,0 +1,431 @@
+﻿@using System.Text.Json
+@using System.Net.Http.Headers
+@inject IHttpClientFactory HttpFactory
+
+@{
+    Layout = null;
+    ViewData["Title"] = "Student";
+
+@functions {
+    public record MyClassRow(int ClassID, string CourseCode, DateTime? ClassTime, string Room, int InstructorID);
+
+    // فك Base64Url للـ JWT
+    private static string Base64UrlDecode(string s)
+    {
+        s = s.Replace('-', '+').Replace('_', '/');
+        switch (s.Length % 4) { case 2: s += "=="; break; case 3: s += "="; break; }
+        var bytes = System.Convert.FromBase64String(s);
+        return System.Text.Encoding.UTF8.GetString(bytes);
+    }
+
+    // جلب قيمة نصّية من الـ JSON باسم مفتاح غير حسّاس لحالة الأحرف
+    private static string? GetStringCI(JsonElement obj, string name)
+    {
+        foreach (var p in obj.EnumerateObject())
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                p.Value.ValueKind == JsonValueKind.String)
+                return p.Value.GetString();
+        return null;
+    }
+
+    // جرّب مجموعة مفاتيح نصية
+    private static string? TryAny(JsonElement obj, params string[] keys)
+    {
+        foreach (var k in keys)
+        {
+            var v = GetStringCI(obj, k);
+            if (!string.IsNullOrWhiteSpace(v)) return v;
+        }
+        return null;
+    }
+
+    // قراءة عدد (int) بشكل غير حساس لحالة الأحرف، يدعم string أو number
+    private static int? GetIntCI(JsonElement obj, string name)
+    {
+        foreach (var p in obj.EnumerateObject())
+        {
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                if (p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt32(out var n)) return n;
+                if (p.Value.ValueKind == JsonValueKind.String && int.TryParse(p.Value.GetString(), out var n2)) return n2;
+            }
+        }
+        return null;
+    }
+
+    private static int? TryAnyInt(JsonElement obj, params string[] keys)
+    {
+        foreach (var k in keys)
+        {
+            var v = GetIntCI(obj, k);
+            if (v is not null) return v;
+        }
+        return null;
+    }
+
+    // محاولة أخيرة لأي خاصية فيها "name"
+    private static string? FindNameLoose(JsonElement obj)
+    {
+        foreach (var p in obj.EnumerateObject())
+        {
+            if (p.Value.ValueKind == JsonValueKind.String &&
+                p.Name.IndexOf("name", StringComparison.OrdinalIgnoreCase) >= 0)
+                return p.Value.GetString();
+        }
+        return null;
+    }
+}
+
+var rows = new List<MyClassRow>();
+string? error = null;
+
+// اسم الطالب و الـ ID من الـ JWT
+string? studentDisplayName = null;
+int? studentId = null;
+
+// طلب اختيار عرض عدد الغيابات
+int? absClassId = null;
+int? absencesCount = null;
+string? absError = null;
+
+try
+{
+    var client = HttpFactory.CreateClient("BackendApi");
+
+    // نقرأ التوكن من الكوكي (لو موجود) ونضيف Authorization
+    var token = Context.Request.Cookies["AccessToken"];
+    if (!string.IsNullOrWhiteSpace(token))
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // استخراج الاسم والـ ID من الـ JWT
+        try
+        {
+            var parts = token.Split('.');
+            if (parts.Length >= 2)
+            {
+                var payloadJson = Base64UrlDecode(parts[1]);
+                using var payloadDoc = JsonDocument.Parse(payloadJson);
+                var pay = payloadDoc.RootElement;
+
+                // الاسم: fullName / displayName / name ... + مفاتيح URI
+                studentDisplayName = TryAny(pay,
+                    "fullName", "displayName", "name", "unique_name", "given_name", "preferred_username", "username", "email",
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname",
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
+                ) ?? FindNameLoose(pay);
+
+                // لو موجود داخل كائنات داخلية
+                if (studentDisplayName is null && pay.TryGetProperty("data", out var dataEl))
+                    studentDisplayName = TryAny(dataEl, "fullName", "displayName", "name") ?? FindNameLoose(dataEl);
+                if (studentDisplayName is null && pay.TryGetProperty("user", out var userEl))
+                    studentDisplayName = TryAny(userEl, "fullName", "displayName", "name") ?? FindNameLoose(userEl);
+
+                // الـ ID: نبحث عن studentId (أو صيغ قريبة)
+                studentId = TryAnyInt(pay, "studentId", "StudentID", "sid", "id");
+                if (studentId is null && pay.TryGetProperty("data", out var dataEl2))
+                    studentId = TryAnyInt(dataEl2, "studentId", "StudentID", "sid", "id");
+                if (studentId is null && pay.TryGetProperty("user", out var userEl2))
+                    studentId = TryAnyInt(userEl2, "studentId", "StudentID", "sid", "id");
+            }
+        }
+        catch { /* تجاهل أي أخطاء بفك الـ JWT */ }
+    }
+
+    // 1) الكلاسات المسجّل فيها الطالب
+    var resp = await client.GetAsync("api/portal/students/me/classes");
+    if (!resp.IsSuccessStatusCode)
+    {
+        error = $"API error: {(int)resp.StatusCode}";
+    }
+    else
+    {
+        using var stream = await resp.Content.ReadAsStreamAsync();
+        using var doc = await JsonDocument.ParseAsync(stream);
+
+        if (doc.RootElement.TryGetProperty("data", out var dataEl) && dataEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in dataEl.EnumerateArray())
+            {
+                int classID = item.TryGetProperty("classID", out var v1) && v1.TryGetInt32(out var ci) ? ci : 0;
+                string courseCode = item.TryGetProperty("courseCode", out var v2) && v2.ValueKind == JsonValueKind.String ? (v2.GetString() ?? "") : "";
+                DateTime? classTime = null;
+                if (item.TryGetProperty("classTime", out var v3) && v3.ValueKind == JsonValueKind.String && DateTime.TryParse(v3.GetString(), out var dt)) classTime = dt;
+                string room = item.TryGetProperty("room", out var v4) && v4.ValueKind == JsonValueKind.String ? (v4.GetString() ?? "") : "";
+                int instructorID = item.TryGetProperty("instructorID", out var v5) && v5.TryGetInt32(out var ii) ? ii : 0;
+
+                rows.Add(new MyClassRow(classID, courseCode, classTime, room, instructorID));
+            }
+        }
+    }
+
+    // 2) لو المستخدم ضغط زر Absences: ?abs=ClassID
+    if (int.TryParse(Context.Request.Query["abs"], out var qc))
+    {
+        absClassId = qc;
+
+        // نداء الـ API الذي يحسب عدد الغيابات لهذا الكلاس
+        // تأكد من وجود هذا الـ endpoint في الباك اند:
+        // GET api/Students/my/absences-count?classId=<id>
+        var resp2 = await client.GetAsync($"api/Students/my/absences-count?classId={qc}");
+        if (!resp2.IsSuccessStatusCode)
+        {
+            absError = $"Absences API error: {(int)resp2.StatusCode}";
+        }
+        else
+        {
+            var txt = await resp2.Content.ReadAsStringAsync();
+            using var doc2 = JsonDocument.Parse(txt);
+
+            // يدعم شكلين: {absencesCount: N} أو {data:{absencesCount:N}}
+            if (doc2.RootElement.TryGetProperty("absencesCount", out var ac) && ac.TryGetInt32(out var n))
+                absencesCount = n;
+            else if (doc2.RootElement.TryGetProperty("data", out var d) &&
+                     d.ValueKind == JsonValueKind.Object &&
+                     d.TryGetProperty("absencesCount", out var ac2) && ac2.TryGetInt32(out var n2))
+                absencesCount = n2;
+            else
+                absError = "Unexpected absences payload.";
+        }
+    }
+}
+catch (Exception ex)
+{
+    error = ex.Message;
+}
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Student Dashboard</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --accent: #2563eb;
+            --accent-soft: #e6efff;
+            --table-stripe: #f1f5ff;
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: system-ui,Segoe UI,Roboto,Arial,sans-serif
+        }
+
+        .wrap {
+            min-height: 100vh;
+            display: grid;
+            place-items: start center;
+            padding: 24px
+        }
+
+        .card {
+            width: 100%;
+            max-width: 980px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 24px rgba(15,23,42,.06)
+        }
+
+        .header {
+            display: flex;
+            align-items: end;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: .2px
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            margin: 2px 0 14px
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 8px;
+            align-items: center
+        }
+
+        .btn {
+            appearance: none;
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            text-decoration: none
+        }
+
+        .section-title {
+            margin: 14px 0 10px;
+            font-weight: 700;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px
+        }
+
+        .count {
+            font-weight: 700;
+            color: var(--accent)
+        }
+
+        .error {
+            margin: 10px 0 12px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            color: #7f1d1d;
+            background: #fee2e2;
+            border: 1px solid #fecaca
+        }
+
+        .table-wrap {
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 12px
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px
+        }
+
+        thead th {
+            text-align: left;
+            padding: 12px 14px;
+            background: var(--accent-soft);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap
+        }
+
+        tbody td {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border)
+        }
+
+        tbody tr:nth-child(2n) {
+            background: var(--table-stripe)
+        }
+
+        .empty {
+            padding: 16px;
+            color: var(--muted)
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card">
+
+            <div class="header">
+                <div>
+                    <h1>
+                        @(studentDisplayName ?? "Student")
+                        @if (studentId is not null)
+                        {
+                            <span style="margin-left:8px;color:var(--muted);font-size:14px">#@studentId</span>
+                        }
+                    </h1>
+                    <p class="subtitle">Your enrolled classes are listed below.</p>
+                </div>
+                <div class="toolbar">
+                    <a href="" class="btn" title="Reload page">Reload</a>
+
+                    <!-- زر Logout -->
+                    <form action="/logout" method="post" style="display:inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn" title="Logout">Logout</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="section-title">
+                My Classes <span class="count">(@rows.Count)</span>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(error))
+            {
+                <div class="error">@error</div>
+            }
+
+            <div class="table-wrap">
+                <table aria-label="My classes table">
+                    <thead>
+                        <tr>
+                            <th>Class ID</th>
+                            <th>Course Code</th>
+                            <th>Time</th>
+                            <th>Room</th>
+                            <th>Instructor ID</th>
+                            <th>Absences</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (rows.Count == 0 && string.IsNullOrWhiteSpace(error))
+                        {
+                            <tr><td colspan="6" class="empty">No classes found.</td></tr>
+                        }
+                        else if (rows.Count == 0 && !string.IsNullOrWhiteSpace(error))
+                        {
+                            <tr><td colspan="6" class="empty">No data due to error.</td></tr>
+                        }
+                        else
+                        {
+                            foreach (var c in rows)
+                            {
+                                <tr>
+                                    <td>@c.ClassID</td>
+                                    <td>@c.CourseCode</td>
+                                    <td>@(c.ClassTime?.ToString("yyyy-MM-dd HH:mm") ?? "")</td>
+                                    <td>@c.Room</td>
+                                    <td>@c.InstructorID</td>
+                                    <td>
+                                        <a class="btn" href="?abs=@c.ClassID">Absences</a>
+                                        @if (absClassId == c.ClassID)
+                                        {
+                                            if (!string.IsNullOrWhiteSpace(absError))
+                                            {
+                                                <span class="count" style="margin-left:8px;color:#b91c1c">Error</span>
+                                            }
+                                            else if (absencesCount is int n)
+                                            {
+                                                <span class="count" style="margin-left:8px">@n</span>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+</body>
+</html>

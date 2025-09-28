@@ -1,0 +1,62 @@
+﻿@model smartAttendanceUi.Areas.Admin.Controllers.ClassesController.ClassVm
+@{
+    ViewData["Title"] = $"Edit Class #{Model.ClassID}";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">Edit Class #@Model.ClassID</h2>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            Please review the form and try again.
+        </div>
+    }
+
+    <form method="post" action="/Admin/Classes/Edit/@Model.ClassID">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="ClassID" value="@Model.ClassID" />
+        <input type="hidden" name="RowVersion" value="@Model.RowVersion" />
+
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:12px">
+            <div style="grid-column: span 4">
+                <label>Course Code</label>
+                <input name="CourseCode" value="@Model.CourseCode"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 4">
+                <label>Instructor ID</label>
+                <input name="InstructorID" type="number" value="@Model.InstructorID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 4">
+                <label>Room</label>
+                <input name="Room" value="@Model.Room"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+
+            <div style="grid-column: span 6">
+                <label>Class Time</label>
+                <input name="ClassTime" type="datetime-local"
+                       value="@Model.ClassTime.ToString("yyyy-MM-ddTHH\\:mm")"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+
+            <div style="grid-column: span 6">
+                <label>Moodle Course ID</label>
+                <input name="MoodleCourseID" value="@Model.MoodleCourseID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+
+            <div style="grid-column: span 6">
+                <label>Moodle Instance ID</label>
+                <input name="MoodleInstanceID" value="@Model.MoodleInstanceID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+        </div>
+
+        <div style="margin-top:16px;display:flex;gap:8px">
+            <button type="submit" style="padding:10px 12px;border-radius:10px;background:#3b82f6;color:#fff;border:0">Save</button>
+            <a href="/Admin/Classes" style="padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;text-decoration:none">Back</a>
+        </div>
+    </form>
+</div>

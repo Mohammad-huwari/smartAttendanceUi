@@ -1,0 +1,167 @@
+﻿@{
+    var ctrl = (ViewContext.RouteData.Values["controller"] as string ?? string.Empty).ToLowerInvariant();
+    var act = (ViewContext.RouteData.Values["action"] as string ?? string.Empty).ToLowerInvariant();
+    string Active(string c, string? a = null)
+    {
+        var matchCtrl = string.Equals(ctrl, c.ToLowerInvariant(), StringComparison.OrdinalIgnoreCase);
+        var matchAct = string.IsNullOrEmpty(a) || string.Equals(act, a.ToLowerInvariant(), StringComparison.OrdinalIgnoreCase);
+        return matchCtrl && matchAct ? "active" : string.Empty;
+    }
+}
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin Panel - @ViewData["Title"]</title>
+
+    <style>
+        :root {
+            /* ===== Light theme palette ===== */
+            --bg: #f8fafc; /* slate-50   */
+            --card: #ffffff; /* white      */
+            --muted: #64748b; /* slate-500  */
+            --text: #0f172a; /* slate-900  */
+            --border: #e2e8f0; /* slate-200  */
+            --brand: #3b82f6; /* blue-500   */
+            --brand-2: #06b6d4; /* cyan-500   */
+            --link: #334155; /* slate-700  */
+            --link-active: #0f172a; /* slate-900 */
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 1140px;
+            margin: 0 auto;
+            padding: 24px
+        }
+
+        /* header */
+        .hdr {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: rgba(255,255,255,.8); /* light glass */
+            backdrop-filter: saturate(140%) blur(6px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .hdr-inner {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            justify-content: space-between;
+            padding: 12px 24px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            letter-spacing: .3px
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 6px 10px;
+            border-radius: 10px;
+            background: linear-gradient(90deg, var(--brand), var(--brand-2));
+            color: #fff;
+            font-weight: 700;
+            font-size: 12px;
+        }
+
+        nav {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap
+        }
+
+        .link {
+            display: inline-block;
+            padding: 8px 12px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            color: var(--link);
+            text-decoration: none;
+            transition: border-color .15s ease;
+        }
+
+            .link:hover {
+                border-color: var(--border)
+            }
+
+            .link.active {
+                color: var(--link-active);
+                border-color: var(--brand);
+                box-shadow: 0 0 0 1px var(--brand) inset;
+            }
+
+        /* main */
+        main {
+            min-height: calc(100vh - 64px)
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .muted {
+            color: var(--muted)
+        }
+    </style>
+
+    @* أقسام اختيارية لحقن ميتا/ستايلز خاصة بكل صفحة *@
+    @RenderSection("Head", required: false)
+    @RenderSection("Styles", required: false)
+</head>
+<body>
+    <header class="hdr">
+        <div class="hdr-inner">
+            <div class="brand">
+                <span class="badge">ADMIN</span>
+                <span>SmartAttendance</span>
+            </div>
+            <nav>
+                <a href="/Admin" class="link @Active("Dashboard", "Index")">Dashboard</a>
+                <a href="/Admin/Users/Register" class="link @Active("Users", "Register")">Register</a>
+                <a href="/Admin/Students" class="link @Active("Students", "Index")">Students</a>
+                <a href="/Admin/Instructors" class="link @Active("Instructors", "Index")">Instructors</a>
+                <a href="/Admin/Classes" class="link @Active("Classes", "Index")">Classes</a>
+                <a href="/Admin/ClassEnrollments" class="link @(Active("ClassEnrollments", "Index"))">Enrollments</a>
+
+                <form action="/logout" method="post" style="display:inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="link" style="background:none;border:1px solid transparent;">
+                        Logout
+                    </button>
+                </form>
+
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="container">
+            @RenderBody()
+        </div>
+    </main>
+
+    @* مهم: يدعم @section Scripts من الصفحات مثل الداشبورد *@
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,42 @@
+﻿@model smartAttendanceUi.Areas.Admin.Controllers.InstructorsController.InstructorVm
+@{
+    ViewData["Title"] = $"Edit Instructor #{Model.InstructorID}";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">Edit Instructor #@Model.InstructorID</h2>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            Please review the form and try again.
+        </div>
+    }
+
+    <form method="post" action="/Admin/Instructors/Edit/@Model.InstructorID">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="InstructorID" value="@Model.InstructorID" />
+
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:12px">
+            <div style="grid-column: span 8">
+                <label>Full Name</label>
+                <input name="FullName" value="@Model.FullName"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 4">
+                <label>Email</label>
+                <input name="Email" type="email" value="@Model.Email"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 6">
+                <label>New Password <span class="muted">(optional)</span></label>
+                <input name="Password" type="password" placeholder="Leave blank to keep current"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+        </div>
+
+        <div style="margin-top:16px;display:flex;gap:8px">
+            <button type="submit" style="padding:10px 12px;border-radius:10px;background:#3b82f6;color:#fff;border:0">Save</button>
+            <a href="/Admin/Instructors" style="padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;text-decoration:none">Back</a>
+        </div>
+    </form>
+</div>

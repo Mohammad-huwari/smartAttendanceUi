@@ -1,0 +1,167 @@
+﻿@model smartAttendanceUi.Models.RegisterUserVm
+@{
+    ViewData["Title"] = "Register User";
+}
+
+<!-- CSS محلي داخل الصفحة (بدون تعديل الـ Layout) -->
+<style>
+    .form-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px
+    }
+
+    .label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 6px
+    }
+
+    .input, .select, .btn {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: #fff
+    }
+
+    .btn {
+        cursor: pointer
+    }
+
+    .btn-primary {
+        background: var(--brand);
+        color: #fff;
+        border-color: var(--brand)
+    }
+
+        .btn-primary:hover {
+            filter: brightness(.95)
+        }
+
+    .btn-secondary {
+        background: #fff
+    }
+
+    .help {
+        color: var(--muted);
+        display: block;
+        margin-top: 6px
+    }
+
+    .alert-ok {
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+        padding: 10px 12px;
+        border-radius: 8px;
+        margin-bottom: 12px
+    }
+
+    .alert-err {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #991b1b;
+        padding: 10px 12px;
+        border-radius: 8px;
+        margin-bottom: 12px
+    }
+
+    .actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 6px
+    }
+    media(max - width:768px) {
+        .form-grid
+
+    {
+        grid-template-columns: 1fr
+    }
+
+    }
+</style>
+
+<div class="card">
+    <h2 style="margin:0 0 12px">Register User</h2>
+
+    @if (TempData["Ok"] is string okMsg)
+    {
+        <div class="alert-ok">@okMsg</div>
+    }
+
+    <div asp-validation-summary="All" class="alert-err"></div>
+
+    <form asp-area="Admin" asp-controller="Users" asp-action="Register" method="post" style="display:grid;gap:12px">
+        @Html.AntiForgeryToken()
+
+        <div class="form-grid">
+            <div>
+                <label asp-for="Username" class="label"></label>
+                <input asp-for="Username" class="input" />
+                <span asp-validation-for="Username" class="text-danger"></span>
+            </div>
+
+            <div>
+                <label asp-for="Password" class="label"></label>
+                <input asp-for="Password" type="password" class="input" />
+                <span asp-validation-for="Password" class="text-danger"></span>
+            </div>
+
+            <div>
+                <label asp-for="DisplayName" class="label"></label>
+                <input asp-for="DisplayName" class="input" />
+                <span asp-validation-for="DisplayName" class="text-danger"></span>
+            </div>
+
+            <div>
+                <label asp-for="Role" class="label"></label>
+                <select asp-for="Role" class="select" id="Role" onchange="toggleRoleExtras()">
+                    <option value="student">student</option>
+                    <option value="instructor">instructor</option>
+                    @* لا نعرض admin *@
+                </select>
+                <small class="help">
+                    student: يحتاج <b>UniversityId</b> أو <b>Email</b> — instructor: يحتاج <b>Email</b> أو <b>FullName</b>.
+                </small>
+                <span asp-validation-for="Role" class="text-danger"></span>
+            </div>
+
+            <div style="grid-column:1 / -1">
+                <label asp-for="Email" class="label"></label>
+                <input asp-for="Email" type="email" class="input" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+        </div>
+
+        <div id="studentFields" style="display:none">
+            <label asp-for="UniversityId" class="label"></label>
+            <input asp-for="UniversityId" class="input" />
+            <span asp-validation-for="UniversityId" class="text-danger"></span>
+        </div>
+
+        <div id="instructorFields" style="display:none">
+            <label asp-for="FullName" class="label"></label>
+            <input asp-for="FullName" class="input" />
+            <span asp-validation-for="FullName" class="text-danger"></span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">Create user</button>
+            <button type="reset" class="btn btn-secondary" onclick="setTimeout(toggleRoleExtras,0)">Reset</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function toggleRoleExtras(){
+          const role=(document.getElementById('Role')?.value||'').toLowerCase();
+          document.getElementById('studentFields').style.display=(role==='student')?'':'none';
+          document.getElementById('instructorFields').style.display=(role==='instructor')?'':'none';
+        }
+        toggleRoleExtras();
+    </script>
+}

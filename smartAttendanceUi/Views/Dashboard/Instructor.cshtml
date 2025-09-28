@@ -1,0 +1,478 @@
+﻿@using System.Text.Json
+@using System.Net.Http.Headers
+@inject IHttpClientFactory HttpFactory
+
+@{
+    Layout = null;
+    ViewData["Title"] = "Instructor";
+
+@functions {
+    public record ClassCard(int ClassID, string CourseCode, DateTime? ClassTime, string Room);
+    public record StudentRow(int StudentID, string FullName, string Email, string UniversityID, bool IsActive);
+    private static string Base64UrlDecode(string s)
+    {
+        s = s.Replace('-', '+').Replace('_', '/');
+        switch (s.Length % 4) { case 2: s += "=="; break; case 3: s += "="; break; }
+        var bytes = System.Convert.FromBase64String(s);
+        return System.Text.Encoding.UTF8.GetString(bytes);
+    }
+}
+
+var classes = new List<ClassCard>();
+var students = new List<StudentRow>();
+
+string? error = null;
+string? detailsError = null;
+int? selectedId = null;
+
+// ✅ دعم أخذ id من الـ Query أو من الـ Route
+var http = ViewContext.HttpContext;
+var qs = http.Request.Query;
+if (qs.ContainsKey("id") && int.TryParse(qs["id"], out var qid)) selectedId = qid;
+if (selectedId is null && ViewContext.RouteData.Values.TryGetValue("id", out var ridObj) && int.TryParse(ridObj?.ToString(), out var rid))
+    selectedId = rid;
+
+// ✅ قراءة الاسم و رقم الإنستركتور من JWT (كوكي AccessToken)
+string? instructorName = null;
+int? instructorId = null;
+var token = http.Request.Cookies["AccessToken"];
+if (!string.IsNullOrWhiteSpace(token))
+{
+    try
+    {
+        var parts = token.Split('.');
+        if (parts.Length >= 2)
+        {
+            var payloadJson = Base64UrlDecode(parts[1]);
+            using var payloadDoc = JsonDocument.Parse(payloadJson);
+            var pay = payloadDoc.RootElement;
+
+            string? TryStr(string name) => pay.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+            instructorName = TryStr("name") ?? TryStr("unique_name") ?? TryStr("given_name");
+            var iidStr = TryStr("instructorId") ?? TryStr("instructorID");
+            if (int.TryParse(iidStr, out var iid)) instructorId = iid;
+        }
+    }
+    catch { }
+}
+
+try
+{
+    var client = HttpFactory.CreateClient("BackendApi");
+    if (!string.IsNullOrWhiteSpace(token))
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    // 1) جلب كلاسات الإنستركتور
+    var resp = await client.GetAsync("api/portal/instructors/me/classes");
+    if (!resp.IsSuccessStatusCode)
+    {
+        error = $"API error: {(int)resp.StatusCode}";
+    }
+    else
+    {
+        using var stream = await resp.Content.ReadAsStreamAsync();
+        using var doc = await JsonDocument.ParseAsync(stream);
+
+        if (doc.RootElement.TryGetProperty("data", out var dataEl) && dataEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in dataEl.EnumerateArray())
+            {
+                int classID = item.TryGetProperty("classID", out var v1) && v1.TryGetInt32(out var ci) ? ci : 0;
+                string courseCode = item.TryGetProperty("courseCode", out var v2) && v2.ValueKind == JsonValueKind.String ? (v2.GetString() ?? "") : "";
+                DateTime? classTime = null;
+                if (item.TryGetProperty("classTime", out var v3) && v3.ValueKind == JsonValueKind.String && DateTime.TryParse(v3.GetString(), out var dt)) classTime = dt;
+                string room = item.TryGetProperty("room", out var v4) && v4.ValueKind == JsonValueKind.String ? (v4.GetString() ?? "") : "";
+
+                classes.Add(new ClassCard(classID, courseCode, classTime, room));
+            }
+        }
+    }
+
+    // 2) لو تم اختيار كلاس، جلب طلابه
+    if (selectedId is not null && error is null)
+    {
+        var resp2 = await client.GetAsync($"api/portal/classes/{selectedId}/students");
+        if (!resp2.IsSuccessStatusCode)
+        {
+            detailsError = $"Details API error: {(int)resp2.StatusCode}";
+        }
+        else
+        {
+            using var s2 = await resp2.Content.ReadAsStreamAsync();
+            using var d2 = await JsonDocument.ParseAsync(s2);
+
+            if (d2.RootElement.TryGetProperty("data", out var studentsEl) && studentsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var it in studentsEl.EnumerateArray())
+                {
+                    int sid = it.TryGetProperty("studentID", out var a1) && a1.TryGetInt32(out var iv) ? iv : 0;
+                    string fn = it.TryGetProperty("fullName", out var a2) && a2.ValueKind == JsonValueKind.String ? (a2.GetString() ?? "") : "";
+                    string em = it.TryGetProperty("email", out var a3) && a3.ValueKind == JsonValueKind.String ? (a3.GetString() ?? "") : "";
+                    string uid = it.TryGetProperty("universityID", out var a4) && a4.ValueKind == JsonValueKind.String ? (a4.GetString() ?? "") : "";
+                    bool active = it.TryGetProperty("isActive", out var a5) && a5.ValueKind == JsonValueKind.True;
+                    students.Add(new StudentRow(sid, fn, em, uid, active));
+                }
+            }
+        }
+    }
+}
+catch (Exception ex)
+{
+    error = ex.Message;
+}
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Instructor Dashboard</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --accent: #1d4ed8;
+            --accent-soft: #e6efff;
+            --stripe: #f1f5ff;
+            --chip: #eef2ff;
+            --chip-text: #3730a3;
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: system-ui,Segoe UI,Roboto,Arial,sans-serif
+        }
+
+        .page {
+            min-height: 100vh;
+            display: grid;
+            place-items: start center;
+            padding: 24px
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1180px;
+            display: grid;
+            grid-template-columns: 1.5fr 1fr;
+            gap: 20px
+        }
+
+        @@media (max-width: 1000px) {
+            .container {
+                grid-template-columns: 1fr
+            }
+        }
+
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: 0 10px 24px rgba(15,23,42,.06)
+        }
+
+            .panel .head {
+                padding: 18px 20px;
+                border-bottom: 1px solid var(--border)
+            }
+
+            .panel .body {
+                padding: 16px 20px
+            }
+
+        /* هيدر مرن للبانِل اليسار */
+        .head-flex {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px
+        }
+
+        .btn-logout {
+            background: #fff;
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 10px;
+            padding: 8px 12px;
+            cursor: pointer;
+        }
+
+            .btn-logout:hover {
+                border-color: #93c5fd;
+                color: #1f2937
+            }
+
+        h1 {
+            margin: 0 0 4px;
+            font-size: 22px;
+            font-weight: 800
+        }
+
+        .sub {
+            margin: 0;
+            color: var(--muted);
+            font-size: 14px
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill,minmax(220px,1fr));
+            gap: 12px
+        }
+
+        .card {
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px;
+            background: #fff;
+            cursor: pointer;
+            transition: transform .06s ease, box-shadow .12s ease, border-color .12s ease;
+            text-decoration: none;
+            color: inherit;
+            display: block;
+        }
+
+            .card:hover {
+                transform: translateY(-1px);
+                box-shadow: 0 8px 22px rgba(2,6,23,.08);
+                border-color: #c7d2fe
+            }
+
+            .card.active {
+                border-color: #93c5fd;
+                box-shadow: 0 10px 24px rgba(2,6,23,.10)
+            }
+
+        .ccode {
+            font-weight: 800;
+            font-size: 18px;
+            letter-spacing: .2px
+        }
+
+        .meta {
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 13px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap
+        }
+
+        .chip {
+            display: inline-block;
+            background: var(--chip);
+            color: var(--chip-text);
+            border: 1px solid #e0e7ff;
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 12px
+        }
+
+        .title-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 6px
+        }
+
+        .kvs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(160px, 1fr));
+            gap: 8px;
+            margin-bottom: 10px
+        }
+
+        .kv {
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: #fff
+        }
+
+            .kv h6 {
+                margin: 0 0 4px;
+                font-size: 12px;
+                color: var(--muted)
+            }
+
+            .kv div {
+                font-weight: 700
+            }
+
+        .error {
+            margin: 10px 0 12px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            color: #7f1d1d;
+            background: #fee2e2;
+            border: 1px solid #fecaca
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px
+        }
+
+        thead th {
+            text-align: left;
+            padding: 10px 12px;
+            background: var(--accent-soft);
+            border-bottom: 1px solid var(--border)
+        }
+
+        tbody td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border)
+        }
+
+        tbody tr:nth-child(2n) {
+            background: #f8fbff
+        }
+
+        .empty {
+            padding: 12px;
+            color: var(--muted)
+        }
+
+        .count {
+            font-weight: 700;
+            color: var(--accent)
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="container">
+
+            <!-- يسار: شبكة الكلاسات -->
+            <section class="panel">
+                <div class="head head-flex">
+                    <div>
+                        <h1>
+                            @(instructorName is not null ? instructorName : "Instructor")
+                            @if (instructorId is not null)
+                            {
+                                <span class="sub"> &nbsp;#@instructorId</span>
+                            }
+                        </h1>
+                        <p class="sub">Tap a class card to view details & enrolled students.</p>
+                    </div>
+
+                    <!-- زر Logout -->
+                    <form action="/logout" method="post" style="display:inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn-logout">Logout</button>
+                    </form>
+                </div>
+
+                <div class="body">
+                    @if (!string.IsNullOrWhiteSpace(error))
+                    {
+                        <div class="error">@error</div>
+                    }
+
+                    <div class="grid" aria-label="Instructor classes">
+                        @if (classes.Count == 0 && string.IsNullOrWhiteSpace(error))
+                        {
+                            <div class="empty">No classes found.</div>
+                        }
+                        else
+                        {
+                            foreach (var c in classes)
+                            {
+                                var isActive = selectedId == c.ClassID ? "active" : "";
+                                <a class="card @isActive" href="@Url.Action("Instructor", "Dashboard", new { id = c.ClassID })" title="Open details">
+                                    <div class="ccode">@c.CourseCode</div>
+                                    <div class="meta">
+                                        <span class="chip">ID: @c.ClassID</span>
+                                        <span>@(c.ClassTime?.ToString("yyyy-MM-dd HH:mm") ?? "—")</span>
+                                        <span>Room @c.Room</span>
+                                    </div>
+                                </a>
+                            }
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <!-- يمين: تفاصيل + الطلاب -->
+            <aside class="panel">
+                <div class="head">
+                    <div class="title-row">
+                        <div><strong>Class Details</strong></div>
+                        <div class="count">@((students?.Count ?? 0)) students</div>
+                    </div>
+                </div>
+                <div class="body">
+                    @if (selectedId is null)
+                    {
+                        <div class="empty">Select a class from the left grid to view its students.</div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(detailsError))
+                    {
+                        <div class="error">@detailsError</div>
+                    }
+                    else
+                    {
+                        <div class="kvs">
+                            <div class="kv"><h6>Class ID</h6><div>@selectedId</div></div>
+                            @{
+                                var sel = classes.FirstOrDefault(x => x.ClassID == selectedId);
+                                <div class="kv"><h6>Course Code</h6><div>@(sel?.CourseCode ?? "—")</div></div>
+                                <div class="kv"><h6>Time</h6><div>@(sel?.ClassTime?.ToString("yyyy-MM-dd HH:mm") ?? "—")</div></div>
+                                <div class="kv"><h6>Room</h6><div>@(sel?.Room ?? "—")</div></div>
+                            }
+                        </div>
+
+                        <div class="table-wrap">
+                            <table aria-label="Class students">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Full Name</th>
+                                        <th>Email</th>
+                                        <th>University ID</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (students.Count == 0)
+                                    {
+                                        <tr><td colspan="5" class="empty">No students enrolled.</td></tr>
+                                    }
+                                    else
+                                    {
+                                        foreach (var s in students)
+                                        {
+                                            <tr>
+                                                <td>@s.StudentID</td>
+                                                <td>@s.FullName</td>
+                                                <td>@s.Email</td>
+                                                <td>@s.UniversityID</td>
+                                                <td>@(s.IsActive ? "Active" : "Inactive")</td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </aside>
+
+        </div>
+    </div>
+</body>
+</html>

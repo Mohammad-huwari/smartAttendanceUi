@@ -1,0 +1,55 @@
+﻿@model smartAttendanceUi.Areas.Admin.Controllers.StudentsController.StudentVm
+@{
+    ViewData["Title"] = $"Edit Student #{Model.StudentID}";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">Edit Student #@Model.StudentID</h2>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="alert" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            Please review the form and try again.
+        </div>
+    }
+
+    <form method="post" action="/Admin/Students/Edit/@Model.StudentID">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="StudentID" value="@Model.StudentID" />
+
+        <div class="row" style="display:grid;grid-template-columns:repeat(12,1fr);gap:12px">
+            <div style="grid-column: span 4">
+                <label>University ID</label>
+                <input class="form-control" name="UniversityID" value="@Model.UniversityID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 8">
+                <label>Full Name</label>
+                <input class="form-control" name="FullName" value="@Model.FullName"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 6">
+                <label>Email</label>
+                <input class="form-control" name="Email" type="email" value="@Model.Email"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 6">
+                <label>Face ID</label>
+                <input class="form-control" name="FaceID" value="@Model.FaceID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+            </div>
+            <div style="grid-column: span 4">
+                <label>Active</label>
+                <div style="display:flex;align-items:center;gap:8px;padding-top:8px">
+                    <input type="hidden" name="IsActive" value="false" />
+                    <input type="checkbox" id="chkActive" name="IsActive" value="true" @(Model.IsActive == true ? "checked" : null) />
+                    <label for="chkActive">Is Active</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4" style="margin-top:16px;display:flex;gap:8px">
+            <button type="submit" class="btn" style="padding:10px 12px;border-radius:10px;background:#3b82f6;color:#fff;border:0">Save</button>
+            <a class="btn" href="/Admin/Students" style="padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;text-decoration:none">Back</a>
+        </div>
+    </form>
+</div>

@@ -1,0 +1,39 @@
+﻿@model smartAttendanceUi.Areas.Admin.Controllers.ClassEnrollmentsController.EnrollmentVm
+@{
+    ViewData["Title"] = "New Enrollment";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">New Enrollment</h2>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            @Html.ValidationSummary(excludePropertyErrors: false, message: "")
+        </div>
+    }
+
+
+    <form method="post" action="/Admin/ClassEnrollments/Create">
+        @Html.AntiForgeryToken()
+
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:12px">
+            <div style="grid-column: span 6">
+                <label>Class ID</label>
+                <input name="ClassID" type="number" value="@Model.ClassID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+                @Html.ValidationMessage("ClassID", "", new { @style = "color:#b91c1c;font-size:12px" })
+            </div>
+            <div style="grid-column: span 6">
+                <label>Student ID</label>
+                <input name="StudentID" type="number" value="@Model.StudentID"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+                @Html.ValidationMessage("StudentID", "", new { @style = "color:#b91c1c;font-size:12px" })
+            </div>
+        </div>
+
+        <div style="margin-top:16px;display:flex;gap:8px">
+            <button type="submit" style="padding:10px 12px;border-radius:10px;background:#10b981;color:#fff;border:0">Create</button>
+            <a href="/Admin/ClassEnrollments" style="padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;text-decoration:none">Cancel</a>
+        </div>
+    </form>
+</div>

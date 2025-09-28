@@ -1,0 +1,93 @@
+﻿@model List<smartAttendanceUi.Areas.Admin.Controllers.ClassesController.ClassVm>
+@{
+    ViewData["Title"] = "Classes";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">Classes</h2>
+
+    <!-- زر الإنشاء الجديد -->
+    <div style="display:flex;justify-content:flex-end;margin:-4px 0 12px">
+        <a href="/Admin/Classes/Create"
+           style="padding:10px 12px;border-radius:10px;background:#10b981;color:#fff;text-decoration:none">
+            New Class
+        </a>
+    </div>
+
+    @if (TempData["ok"] is string okMsg)
+    {
+        <div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 12px;border-radius:8px;margin-bottom:12px">@okMsg</div>
+    }
+    @if (TempData["err"] is string errMsg)
+    {
+        <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">@errMsg</div>
+    }
+
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+        <input id="q" type="search" placeholder="Search by course code, instructor id, or room..."
+               style="flex:1;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;outline:none" oninput="filterRows()" />
+        <button type="button" onclick="document.getElementById('q').value=''; filterRows();"
+                style="padding:10px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:10px;cursor:pointer">
+            Clear
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table id="grid" style="width:100%;border-collapse:collapse">
+            <thead>
+                <tr style="text-align:left;border-bottom:1px solid #e2e8f0">
+                    <th style="padding:8px">ID</th>
+                    <th style="padding:8px">CourseCode</th>
+                    <th style="padding:8px">InstructorID</th>
+                    <th style="padding:8px">ClassTime</th>
+                    <th style="padding:8px">Room</th>
+                    <th style="padding:8px">MoodleCourseID</th>
+                    <th style="padding:8px">MoodleInstanceID</th>
+                    <th style="padding:8px;width:160px"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr style="border-bottom:1px solid #f1f5f9">
+                        <td style="padding:8px">@s.ClassID</td>
+                        <td class="c" style="padding:8px">@s.CourseCode</td>
+                        <td class="i" style="padding:8px">@s.InstructorID</td>
+                        <td style="padding:8px">@s.ClassTime.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="r" style="padding:8px">@s.Room</td>
+                        <td class="mc" style="padding:8px">@s.MoodleCourseID</td>
+                        <td class="mi" style="padding:8px">@s.MoodleInstanceID</td>
+                        <td style="padding:8px">
+                            <a href="/Admin/Classes/Edit/@s.ClassID"
+                               style="padding:8px 10px;border-radius:8px;background:#3b82f6;color:#fff;text-decoration:none;margin-right:6px">Edit</a>
+
+                            <form method="post" action="/Admin/Classes/Delete/@s.ClassID" style="display:inline"
+                                  onsubmit="return confirm('Delete class @s.ClassID ?');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit"
+                                        style="padding:8px 10px;border-radius:8px;border:1px solid #ef4444;background:#fff;color:#b91c1c;cursor:pointer">
+                                    Delete
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    function filterRows() {
+        const q = (document.getElementById('q').value || '').toLowerCase();
+        for (const tr of document.querySelectorAll('#grid tbody tr')) {
+            const text = (
+                tr.querySelector('.c')?.textContent + ' ' +   // CourseCode
+                tr.querySelector('.i')?.textContent + ' ' +   // InstructorID
+                tr.querySelector('.r')?.textContent + ' ' +   // Room
+                tr.querySelector('.mc')?.textContent + ' ' +  // MoodleCourseID
+                tr.querySelector('.mi')?.textContent          // MoodleInstanceID
+            ).toLowerCase();
+            tr.style.display = text.includes(q) ? '' : 'none';
+        }
+    }
+</script>

@@ -1,0 +1,58 @@
+﻿@model smartAttendanceUi.Areas.Admin.Controllers.ClassEnrollmentsController.EnrollmentVm
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+@{
+    ViewData["Title"] = $"Edit Enrollment #{Model.EnrollmentID}";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">Edit Enrollment #@Model.EnrollmentID</h2>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            @Html.ValidationSummary(excludePropertyErrors: false, message: "")
+        </div>
+    }
+
+    <form asp-area="Admin"
+          asp-controller="ClassEnrollments"
+          asp-action="Edit"
+          asp-route-id="@Model.EnrollmentID"
+          method="post">
+        @Html.AntiForgeryToken()
+
+        <!-- مفاتيح مخفية -->
+        <input asp-for="EnrollmentID" type="hidden" />
+        <input asp-for="RowVersion" type="hidden" />
+
+        <!-- ضمان إضافي: مرّر id كحقل مخفي بالاسم "id" ليرتبط مباشرة ببارامتر الأكشن -->
+        <input type="hidden" name="id" value="@Model.EnrollmentID" />
+
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:12px">
+            <div style="grid-column: span 6">
+                <label for="ClassID">Class ID</label>
+                <input asp-for="ClassID" type="number"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+                <span asp-validation-for="ClassID" style="color:#b91c1c;font-size:12px"></span>
+            </div>
+
+            <div style="grid-column: span 6">
+                <label for="StudentID">Student ID</label>
+                <input asp-for="StudentID" type="number"
+                       style="width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px" />
+                <span asp-validation-for="StudentID" style="color:#b91c1c;font-size:12px"></span>
+            </div>
+        </div>
+
+        <div style="margin-top:16px;display:flex;gap:8px">
+            <button type="submit"
+                    style="padding:10px 12px;border-radius:10px;background:#3b82f6;color:#fff;border:0">
+                Save
+            </button>
+            <a asp-area="Admin" asp-controller="ClassEnrollments" asp-action="Index"
+               style="padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;text-decoration:none">
+                Back
+            </a>
+        </div>
+    </form>
+</div>

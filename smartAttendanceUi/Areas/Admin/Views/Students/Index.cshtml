@@ -1,0 +1,81 @@
+﻿@model List<smartAttendanceUi.Areas.Admin.Controllers.StudentsController.StudentVm>
+@{
+    ViewData["Title"] = "Students";
+}
+<div class="card">
+    <h2 style="margin:0 0 12px">Students</h2>
+
+    @if (TempData["ok"] is string okMsg)
+    {
+        <div class="alert" style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            @okMsg
+        </div>
+    }
+    @if (TempData["err"] is string errMsg)
+    {
+        <div class="alert" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:12px">
+            @errMsg
+        </div>
+    }
+
+    <div class="d-flex align-items-center" style="display:flex;gap:8px;margin-bottom:12px">
+        <input id="q" type="search" placeholder="Search by name, email, or university id..." style="flex:1;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;outline:none" oninput="filterRows()" />
+        <button type="button" onclick="document.getElementById('q').value=''; filterRows();" style="padding:10px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:10px;cursor:pointer">Clear</button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table" id="grid" style="width:100%;border-collapse:collapse">
+            <thead>
+                <tr style="text-align:left;border-bottom:1px solid #e2e8f0">
+                    <th style="padding:8px">ID</th>
+                    <th style="padding:8px">UniversityID</th>
+                    <th style="padding:8px">FullName</th>
+                    <th style="padding:8px">Email</th>
+                    <th style="padding:8px">FaceID</th>
+                    <th style="padding:8px">Active</th>
+                    <th style="padding:8px;width:160px"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr style="border-bottom:1px solid #f1f5f9">
+                        <td style="padding:8px">@s.StudentID</td>
+                        <td class="u" style="padding:8px">@s.UniversityID</td>
+                        <td class="n" style="padding:8px">@s.FullName</td>
+                        <td class="e" style="padding:8px">@s.Email</td>
+                        <td class="f" style="padding:8px">@s.FaceID</td>
+                        <td style="padding:8px">@((s.IsActive ?? false) ? "Yes" : "No")</td>
+                        <td style="padding:8px">
+                            <a class="btn" href="/Admin/Students/Edit/@s.StudentID"
+                               style="padding:8px 10px;border-radius:8px;background:#3b82f6;color:#fff;text-decoration:none;margin-right:6px">Edit</a>
+
+                            <form method="post" action="/Admin/Students/Delete/@s.StudentID" style="display:inline" onsubmit="return confirm('Delete student @s.StudentID ?');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit"
+                                        style="padding:8px 10px;border-radius:8px;border:1px solid #ef4444;background:#fff;color:#b91c1c;cursor:pointer">
+                                    Delete
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    function filterRows() {
+        const q = (document.getElementById('q').value || '').toLowerCase();
+        for (const tr of document.querySelectorAll('#grid tbody tr')) {
+            const text = (
+                tr.querySelector('.u')?.textContent + ' ' +
+                tr.querySelector('.n')?.textContent + ' ' +
+                tr.querySelector('.e')?.textContent + ' ' +
+                tr.querySelector('.f')?.textContent
+            ).toLowerCase();
+            tr.style.display = text.includes(q) ? '' : 'none';
+        }
+    }
+</script>
